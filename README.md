@@ -23,7 +23,7 @@ upstream service updates.
   list.
 - **Preserves official service updates:** Never modifies or freezes `package.json`. When official
   service-list updates arrive, StreamRoster keeps all upstream updates intact and cleanly merges your
-  selected community services back in.
+  selected services back in.
 - **Zero telemetry, privacy-first catalog updates:** Works 100% offline with the bundled
   `data/catalog.json`. Clicking **Check for Updates** (or opting into startup checks) fetches only
   the static `data/catalog.json` over HTTPS from
@@ -63,8 +63,12 @@ Then restart OBS and open **`Tools -> StreamRoster...`**.
 
 ## License & stewardship
 
-Licensed under GPL-2.0-or-later (see [LICENSE](LICENSE)).
+Copyright (C) 2026 StreamRoster Contributors. Licensed under GPL-2.0-or-later (see [LICENSE](LICENSE)).
 
-Initiated by [PSiStream](https://psistream.com) and open to community maintainers and platform
-submissions. StreamRoster is an independent open-source project and is not affiliated with or
-endorsed by the OBS Project.
+Second audio track attachment incorporates concepts from
+[OBS-multitrack-stream](https://github.com/ratwithacompiler/OBS-multitrack-stream)
+(Copyright (C) 2020 RatWithAShotgun, GPL-2.0-or-later).
+
+Initiated by [PSiStream](https://psistream.com) and open to official platform submissions.
+StreamRoster is an independent open-source project and is not affiliated with or endorsed by the
+OBS Project.
