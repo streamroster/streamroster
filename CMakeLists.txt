@@ -9,7 +9,7 @@ set(CMAKE_AUTOMOC ON)
 
 option(BUILD_TESTS "Build unit tests for catalog loading, validation, and sync" ON)
 set(STREAMROSTER_CATALOG_URL
-  "https://raw.githubusercontent.com/psistreamdev/streamroster/main/data/catalog.json"
+  "https://raw.githubusercontent.com/streamroster/streamroster/main/data/catalog.json"
   CACHE STRING "Prebaked HTTPS URL for official catalog.json updates"
 )
 

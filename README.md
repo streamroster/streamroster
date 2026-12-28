@@ -27,7 +27,7 @@ upstream service updates.
 - **Zero telemetry, privacy-first catalog updates:** Works 100% offline with the bundled
   `data/catalog.json`. Clicking **Check for Updates** (or opting into startup checks) fetches only
   the static `data/catalog.json` over HTTPS from
-  `https://raw.githubusercontent.com/psistreamdev/streamroster/main/data/catalog.json`, validates it
+  `https://raw.githubusercontent.com/streamroster/streamroster/main/data/catalog.json`, validates it
   through the same strict schema/SSRF/anti-shadowing rules, and never downloads binaries or
   auto-enables new services. Never reads or logs stream keys.
 - **Optional native second audio track (VOD / Clean Mix):** Off by default. Lets creators send a
