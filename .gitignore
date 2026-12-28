@@ -1,0 +1,7 @@
+build/
+build-*/
+stage/
+CMakeUserPresets.json
+*.user
+.DS_Store
+__pycache__/

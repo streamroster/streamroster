@@ -1,0 +1,225 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  OBS_VERSION: '33.0.3'
+  OBS_DEPS_VERSION: '2026-10-23'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-catalog:
+    name: Validate Official Service Catalog
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate data/catalog.json against schema and upstream OBS list
+        run: python3 scripts/validate_catalog.py data/catalog.json --check-upstream
+
+  linux:
+    name: Linux (x86_64)
+    runs-on: ubuntu-24.04
+    needs: validate-catalog
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ pkg-config \
+            libobs-dev libsimde-dev qt6-base-dev
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+      - name: Run unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package portable Linux archive
+        run: |
+          cmake --install build --prefix stage
+          tar -C stage -czf streamroster-linux-x86_64.tar.gz streamroster
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamroster-linux-x86_64
+          path: streamroster-linux-x86_64.tar.gz
+
+  windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    needs: validate-catalog
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache OBS SDK & deps (Windows x64)
+        id: cache-obs
+        uses: actions/cache@v4
+        with:
+          path: C:\obs-sdk
+          key: obs-sdk-win-x64-${{ env.OBS_VERSION }}-${{ env.OBS_DEPS_VERSION }}
+
+      - name: Fetch and build OBS development headers/libs (on cache miss)
+        if: steps.cache-obs.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path C:\obs-sdk\deps, C:\obs-sdk\qt6, C:\obs-sdk\install, C:\obs-work | Out-Null
+
+          curl.exe -fsSL -o C:\obs-work\deps.zip "https://github.com/obsproject/obs-deps/releases/download/$env:OBS_DEPS_VERSION/windows-deps-$env:OBS_DEPS_VERSION-x64.zip"
+          curl.exe -fsSL -o C:\obs-work\qt6.zip "https://github.com/obsproject/obs-deps/releases/download/$env:OBS_DEPS_VERSION/windows-deps-qt6-$env:OBS_DEPS_VERSION-x64.zip"
+          curl.exe -fsSL -o C:\obs-work\obs.tar.gz "https://github.com/obsproject/obs-studio/archive/refs/tags/$env:OBS_VERSION.tar.gz"
+
+          7z x C:\obs-work\deps.zip -oC:\obs-sdk\deps -y | Out-Null
+          7z x C:\obs-work\qt6.zip -oC:\obs-sdk\qt6 -y | Out-Null
+          tar -xzf C:\obs-work\obs.tar.gz -C C:\obs-work
+
+          $obsSrc = "C:\obs-work\obs-studio-$env:OBS_VERSION"
+          cmake -S $obsSrc -B C:\obs-work\obs-build -A x64 `
+            -DENABLE_PLUGINS=OFF `
+            -DENABLE_FRONTEND=OFF `
+            -DENABLE_SCRIPTING=OFF `
+            -DOBS_VERSION_OVERRIDE="$env:OBS_VERSION" `
+            -DCMAKE_PREFIX_PATH="C:\obs-sdk\deps;C:\obs-sdk\qt6"
+          cmake --build C:\obs-work\obs-build --target obs-frontend-api --config Release --parallel
+          cmake --install C:\obs-work\obs-build --component Development --config Release --prefix C:\obs-sdk\install
+
+      - name: Configure and build StreamRoster
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S . -B build -A x64 `
+            -DCMAKE_PREFIX_PATH="C:\obs-sdk\install;C:\obs-sdk\deps;C:\obs-sdk\qt6"
+          cmake --build build --config Release --parallel
+
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PATH = "C:\obs-sdk\qt6\bin;C:\obs-sdk\deps\bin;$env:PATH"
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package portable Windows archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --install build --config Release --prefix stage
+          Compress-Archive -Path stage\* -DestinationPath streamroster-windows-x64.zip -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamroster-windows-x64
+          path: streamroster-windows-x64.zip
+
+  macos:
+    name: macOS (Universal)
+    runs-on: macos-15
+    needs: validate-catalog
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache OBS SDK & deps (macOS universal)
+        id: cache-obs
+        uses: actions/cache@v4
+        with:
+          path: /tmp/obs-sdk
+          key: obs-sdk-macos-universal-${{ env.OBS_VERSION }}-${{ env.OBS_DEPS_VERSION }}
+
+      - name: Fetch and build OBS development headers/libs (on cache miss)
+        if: steps.cache-obs.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/obs-sdk/deps /tmp/obs-sdk/qt6 /tmp/obs-sdk/install /tmp/obs-work
+
+          curl -fsSL -o /tmp/obs-work/deps.tar.xz "https://github.com/obsproject/obs-deps/releases/download/${OBS_DEPS_VERSION}/macos-deps-${OBS_DEPS_VERSION}-universal.tar.xz"
+          curl -fsSL -o /tmp/obs-work/qt6.tar.xz "https://github.com/obsproject/obs-deps/releases/download/${OBS_DEPS_VERSION}/macos-deps-qt6-${OBS_DEPS_VERSION}-universal.tar.xz"
+          curl -fsSL -o /tmp/obs-work/obs.tar.gz "https://github.com/obsproject/obs-studio/archive/refs/tags/${OBS_VERSION}.tar.gz"
+
+          mkdir -p /tmp/obs-work/deps-raw /tmp/obs-work/qt6-raw
+          tar -xf /tmp/obs-work/deps.tar.xz -C /tmp/obs-work/deps-raw
+          tar -xf /tmp/obs-work/qt6.tar.xz -C /tmp/obs-work/qt6-raw
+          if [ -d /tmp/obs-work/deps-raw/lib ]; then
+            cp -a /tmp/obs-work/deps-raw/. /tmp/obs-sdk/deps/
+          else
+            cp -a /tmp/obs-work/deps-raw/*/. /tmp/obs-sdk/deps/
+          fi
+          if [ -d /tmp/obs-work/qt6-raw/lib ]; then
+            cp -a /tmp/obs-work/qt6-raw/. /tmp/obs-sdk/qt6/
+          else
+            cp -a /tmp/obs-work/qt6-raw/*/. /tmp/obs-sdk/qt6/
+          fi
+          tar -xzf /tmp/obs-work/obs.tar.gz -C /tmp/obs-work
+
+          cmake -S "/tmp/obs-work/obs-studio-${OBS_VERSION}" -B /tmp/obs-work/obs-build -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DENABLE_PLUGINS=OFF \
+            -DENABLE_FRONTEND=OFF \
+            -DENABLE_SCRIPTING=OFF \
+            -DOBS_VERSION_OVERRIDE="${OBS_VERSION}" \
+            -DCMAKE_PREFIX_PATH="/tmp/obs-sdk/deps;/tmp/obs-sdk/qt6"
+          cmake --build /tmp/obs-work/obs-build --target obs-frontend-api --config Release --parallel
+          cmake --install /tmp/obs-work/obs-build --component Development --config Release --prefix /tmp/obs-sdk/install
+
+      - name: Configure and build StreamRoster
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_PREFIX_PATH="/tmp/obs-sdk/install;/tmp/obs-sdk/deps;/tmp/obs-sdk/qt6"
+          cmake --build build --config Release --parallel
+
+      - name: Run unit tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package portable macOS bundle
+        run: |
+          set -euo pipefail
+          cmake --install build --config Release --prefix stage
+          ditto -c -k --sequesterRsrc --keepParent stage/streamroster.plugin streamroster-macos-universal.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamroster-macos-universal
+          path: streamroster-macos-universal.zip
+
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-24.04
+    needs: [linux, windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        working-directory: dist
+        run: sha256sum streamroster-* > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "StreamRoster ${GITHUB_REF_NAME}" \
+            --generate-notes

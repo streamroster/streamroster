@@ -1,0 +1,70 @@
+# StreamRoster
+
+An open-source, strictly opt-in registry of **officially maintained** streaming service presets
+(`rtmp-services`) for live broadcasting software (tested on OBS Studio 33).
+
+Many live streaming platforms, multistream relays, and emerging networks are not included in
+built-in service dropdowns, forcing creators to configure `Custom...` RTMP servers and encoder
+settings by hand, and blocking features like Enhanced Broadcasting (`multitrack_video_configuration_url`)
+that require a named service entry.
+
+**StreamRoster** lets platforms publish their own verified service definitions and lets creators opt
+in without forking their streaming software, running opaque installers, or freezing official
+upstream service updates.
+
+## Security & design principles
+
+- **Official-only entries:** Only services submitted and maintained directly by their platform
+  operators are listed, with no unofficial or community-guessed endpoints.
+- **Strictly opt-in:** Installing StreamRoster modifies nothing until you open
+  **`Tools -> StreamRoster...`**, check the service(s) you use, and click **Apply**.
+- **Never shadows official built-in services:** Hard-enforced in both CI and the C++ runtime:
+  StreamRoster will never overwrite, modify, or spoof any service shipped in the official upstream
+  list.
+- **Preserves official service updates:** Never modifies or freezes `package.json`. When official
+  service-list updates arrive, StreamRoster keeps all upstream updates intact and cleanly merges your
+  selected community services back in.
+- **Zero telemetry, privacy-first catalog updates:** Works 100% offline with the bundled
+  `data/catalog.json`. Clicking **Check for Updates** (or opting into startup checks) fetches only
+  the static `data/catalog.json` over HTTPS from
+  `https://raw.githubusercontent.com/psistreamdev/streamroster/main/data/catalog.json`, validates it
+  through the same strict schema/SSRF/anti-shadowing rules, and never downloads binaries or
+  auto-enables new services. Never reads or logs stream keys.
+- **Optional native second audio track (VOD / Clean Mix):** Off by default. Lets creators send a
+  second AAC audio track (Track 2 by default) to any StreamRoster-managed service without needing
+  external Lua scripts, and never overwrites a built-in VOD track encoder.
+- **Clean removal:** Click **Remove All Services** at any time to remove every StreamRoster-managed
+  entry.
+
+## Included services (opt-in)
+
+See [`data/catalog.json`](data/catalog.json) for the full, human-readable list. Want to add your
+platform or relay? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Building locally (Linux)
+
+Requirements: `cmake`, `ninja`, C++20 compiler, `libobs` + `obs-frontend-api` dev packages, and
+`Qt6` (`Core`, `Widgets`).
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+python3 scripts/validate_catalog.py data/catalog.json
+```
+
+### Installing on Linux (OBS 33+)
+
+```bash
+cmake --install build --prefix "$HOME/.local/share/obs-studio/plugins"
+```
+
+Then restart OBS and open **`Tools -> StreamRoster...`**.
+
+## License & stewardship
+
+Licensed under GPL-2.0-or-later (see [LICENSE](LICENSE)).
+
+Initiated by [PSiStream](https://psistream.com) and open to community maintainers and platform
+submissions. StreamRoster is an independent open-source project and is not affiliated with or
+endorsed by the OBS Project.

@@ -1,0 +1,111 @@
+cmake_minimum_required(VERSION 3.24...3.31)
+
+project(streamroster VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_AUTOMOC ON)
+
+option(BUILD_TESTS "Build unit tests for catalog loading, validation, and sync" ON)
+set(STREAMROSTER_CATALOG_URL
+  "https://raw.githubusercontent.com/psistreamdev/streamroster/main/data/catalog.json"
+  CACHE STRING "Prebaked HTTPS URL for official catalog.json updates"
+)
+
+find_package(Qt6 REQUIRED COMPONENTS Core Network Widgets)
+find_package(libobs REQUIRED)
+find_package(obs-frontend-api REQUIRED)
+
+add_library(streamroster-core STATIC
+  src/config.hpp
+  src/config.cpp
+  src/catalog.hpp
+  src/catalog.cpp
+  src/catalog_updater.hpp
+  src/catalog_updater.cpp
+)
+set_target_properties(streamroster-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(streamroster-core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_definitions(streamroster-core PUBLIC
+  STREAMROSTER_VERSION="${PROJECT_VERSION}"
+  STREAMROSTER_CATALOG_URL="${STREAMROSTER_CATALOG_URL}"
+)
+target_link_libraries(streamroster-core PUBLIC Qt6::Core Qt6::Network)
+
+add_library(${PROJECT_NAME} MODULE
+  src/plugin_main.cpp
+  src/catalog_dialog.hpp
+  src/catalog_dialog.cpp
+  src/second_audio.hpp
+  src/second_audio.cpp
+)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE
+  streamroster-core
+  OBS::libobs
+  OBS::obs-frontend-api
+  Qt6::Widgets
+)
+
+if(MSVC)
+  target_compile_options(streamroster-core PRIVATE /W4 /permissive-)
+  target_compile_options(${PROJECT_NAME} PRIVATE /W4 /permissive-)
+else()
+  target_compile_options(streamroster-core PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic
+    $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header>
+  )
+endif()
+
+if(APPLE)
+  set_target_properties(${PROJECT_NAME} PROPERTIES
+    BUNDLE TRUE
+    BUNDLE_EXTENSION "plugin"
+    PREFIX ""
+    MACOSX_BUNDLE_BUNDLE_NAME "StreamRoster"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "org.streamroster.plugin"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+  )
+  install(TARGETS ${PROJECT_NAME}
+    LIBRARY DESTINATION "."
+  )
+  install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/"
+    DESTINATION "${PROJECT_NAME}.plugin/Contents/Resources"
+  )
+elseif(WIN32)
+  set_target_properties(${PROJECT_NAME} PROPERTIES PREFIX "")
+  install(TARGETS ${PROJECT_NAME}
+    RUNTIME DESTINATION "obs-plugins/64bit"
+    LIBRARY DESTINATION "obs-plugins/64bit"
+  )
+  install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/"
+    DESTINATION "data/obs-plugins/${PROJECT_NAME}"
+  )
+else()
+  # Linux OBS 33+ layout: ~/.local/share/obs-studio/plugins/streamroster/
+  set_target_properties(${PROJECT_NAME} PROPERTIES PREFIX "")
+  install(TARGETS ${PROJECT_NAME}
+    LIBRARY DESTINATION "${PROJECT_NAME}"
+    PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
+  )
+  install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/"
+    DESTINATION "${PROJECT_NAME}/data"
+  )
+endif()
+
+if(BUILD_TESTS)
+  enable_testing()
+  add_executable(streamroster-tests tests/catalog_sync_test.cpp)
+  target_link_libraries(streamroster-tests PRIVATE streamroster-core Qt6::Core)
+  target_compile_definitions(streamroster-tests PRIVATE
+    STREAMROSTER_BUNDLED_CATALOG="${CMAKE_CURRENT_SOURCE_DIR}/data/catalog.json"
+  )
+  if(MSVC)
+    target_compile_options(streamroster-tests PRIVATE /W4 /permissive-)
+  else()
+    target_compile_options(streamroster-tests PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+  add_test(NAME catalog_sync_tests COMMAND streamroster-tests)
+endif()
