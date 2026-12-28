@@ -20,11 +20,7 @@ if(APPLE)
   set(CMAKE_OBJCXX_EXTENSIONS OFF)
 endif()
 
-if(WIN32 OR APPLE)
-  find_package(Qt6 REQUIRED COMPONENTS Core Widgets)
-else()
-  find_package(Qt6 REQUIRED COMPONENTS Core Network Widgets)
-endif()
+find_package(Qt6 REQUIRED COMPONENTS Core Network Widgets)
 find_package(libobs REQUIRED)
 find_package(obs-frontend-api REQUIRED)
 
@@ -56,13 +52,11 @@ target_compile_definitions(streamroster-core PUBLIC
   STREAMROSTER_VERSION="${PROJECT_VERSION}"
   STREAMROSTER_CATALOG_URL="${STREAMROSTER_CATALOG_URL}"
 )
-target_link_libraries(streamroster-core PUBLIC Qt6::Core)
+target_link_libraries(streamroster-core PUBLIC Qt6::Core Qt6::Network)
 if(WIN32)
   target_link_libraries(streamroster-core PRIVATE winhttp)
 elseif(APPLE)
   target_link_libraries(streamroster-core PRIVATE "-framework Foundation")
-else()
-  target_link_libraries(streamroster-core PUBLIC Qt6::Network)
 endif()
 
 add_library(${PROJECT_NAME} MODULE
