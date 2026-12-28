@@ -116,7 +116,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           cmake --install build --config Release --prefix stage
-          Compress-Archive -Path stage\* -DestinationPath streamroster-windows-x64.zip -Force
+          Get-ChildItem -Recurse stage | Select-Object FullName
+          Compress-Archive -Path stage\streamroster -DestinationPath streamroster-windows-x64.zip -Force
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

@@ -75,13 +75,14 @@ if(APPLE)
     DESTINATION "${PROJECT_NAME}.plugin/Contents/Resources"
   )
 elseif(WIN32)
+  # Windows OBS 33+ layout: C:\ProgramData\obs-studio\plugins\streamroster\
   set_target_properties(${PROJECT_NAME} PROPERTIES PREFIX "")
   install(TARGETS ${PROJECT_NAME}
-    RUNTIME DESTINATION "obs-plugins/64bit"
-    LIBRARY DESTINATION "obs-plugins/64bit"
+    RUNTIME DESTINATION "${PROJECT_NAME}"
+    LIBRARY DESTINATION "${PROJECT_NAME}"
   )
   install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/"
-    DESTINATION "data/obs-plugins/${PROJECT_NAME}"
+    DESTINATION "${PROJECT_NAME}/data"
   )
 else()
   # Linux OBS 33+ layout: ~/.local/share/obs-studio/plugins/streamroster/

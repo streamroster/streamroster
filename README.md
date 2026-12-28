@@ -41,6 +41,29 @@ upstream service updates.
 See [`data/catalog.json`](data/catalog.json) for the full, human-readable list. Want to add your
 platform or relay? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+## Installation (OBS Studio 33+)
+
+Download the portable archive for your OS from the
+[Releases](https://github.com/streamroster/streamroster/releases) page (and optionally verify it
+against `SHA256SUMS.txt`):
+
+- **Windows (x64):** Extract `streamroster-windows-x64.zip` into
+  `C:\ProgramData\obs-studio\plugins\` so you have
+  `C:\ProgramData\obs-studio\plugins\streamroster\streamroster.dll` and `data\`.
+- **Linux (x86_64):** Extract `streamroster-linux-x86_64.tar.gz` into
+  `~/.local/share/obs-studio/plugins/` so you have
+  `~/.local/share/obs-studio/plugins/streamroster/streamroster.so` and `data/`.
+- **macOS (Universal):** Extract `streamroster-macos-universal.zip` into
+  `~/Library/Application Support/obs-studio/plugins/` so you have
+  `~/Library/Application Support/obs-studio/plugins/streamroster.plugin`.
+  Because the bundle is ad-hoc signed rather than notarized with an Apple Developer certificate,
+  clear the quarantine flag once if macOS blocks it:
+  ```bash
+  xattr -dr com.apple.quarantine "$HOME/Library/Application Support/obs-studio/plugins/streamroster.plugin"
+  ```
+
+Restart OBS and open **`Tools -> StreamRoster...`**.
+
 ## Building locally (Linux)
 
 Requirements: `cmake`, `ninja`, C++20 compiler, `libobs` + `obs-frontend-api` dev packages, and
