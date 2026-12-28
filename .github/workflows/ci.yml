@@ -126,7 +126,7 @@ jobs:
 
   macos:
     name: macOS (Universal)
-    runs-on: warp-macos-15-arm64-6x
+    runs-on: macos-26-xlarge
     needs: validate-catalog
     if: github.event_name != 'pull_request'
     steps:
