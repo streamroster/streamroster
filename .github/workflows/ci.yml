@@ -19,7 +19,7 @@ jobs:
     name: Validate Official Service Catalog
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Validate data/catalog.json against schema and upstream OBS list
         run: python3 scripts/validate_catalog.py data/catalog.json --check-upstream
 
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: validate-catalog
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install build dependencies
         run: |
@@ -51,7 +51,7 @@ jobs:
           tar -C stage -czf streamroster-linux-x86_64.tar.gz streamroster
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: streamroster-linux-x86_64
           path: streamroster-linux-x86_64.tar.gz
@@ -62,11 +62,11 @@ jobs:
     needs: validate-catalog
     if: github.event_name != 'pull_request'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Cache OBS SDK & deps (Windows x64)
         id: cache-obs
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: C:\obs-sdk
           key: obs-sdk-win-x64-${{ env.OBS_VERSION }}-${{ env.OBS_DEPS_VERSION }}
@@ -119,7 +119,7 @@ jobs:
           Compress-Archive -Path stage\* -DestinationPath streamroster-windows-x64.zip -Force
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: streamroster-windows-x64
           path: streamroster-windows-x64.zip
@@ -130,11 +130,11 @@ jobs:
     needs: validate-catalog
     if: github.event_name != 'pull_request'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Cache OBS SDK & deps (macOS universal)
         id: cache-obs
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: /tmp/obs-sdk
           key: obs-sdk-macos-universal-${{ env.OBS_VERSION }}-${{ env.OBS_DEPS_VERSION }}
@@ -194,7 +194,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent stage/streamroster.plugin streamroster-macos-universal.zip
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: streamroster-macos-universal
           path: streamroster-macos-universal.zip
@@ -207,7 +207,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
