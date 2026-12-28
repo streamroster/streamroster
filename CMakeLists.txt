@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24...3.31)
 
-project(streamroster VERSION 0.1.0 LANGUAGES CXX)
+project(streamroster VERSION 0.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,25 +13,57 @@ set(STREAMROSTER_CATALOG_URL
   CACHE STRING "Prebaked HTTPS URL for official catalog.json updates"
 )
 
-find_package(Qt6 REQUIRED COMPONENTS Core Network Widgets)
+if(APPLE)
+  enable_language(OBJCXX)
+  set(CMAKE_OBJCXX_STANDARD 20)
+  set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+  set(CMAKE_OBJCXX_EXTENSIONS OFF)
+endif()
+
+if(WIN32 OR APPLE)
+  find_package(Qt6 REQUIRED COMPONENTS Core Widgets)
+else()
+  find_package(Qt6 REQUIRED COMPONENTS Core Network Widgets)
+endif()
 find_package(libobs REQUIRED)
 find_package(obs-frontend-api REQUIRED)
 
-add_library(streamroster-core STATIC
+set(STREAMROSTER_CORE_SOURCES
   src/config.hpp
   src/config.cpp
   src/catalog.hpp
   src/catalog.cpp
+  src/http_fetch.hpp
   src/catalog_updater.hpp
   src/catalog_updater.cpp
 )
+
+if(WIN32)
+  list(APPEND STREAMROSTER_CORE_SOURCES src/http_fetch_win.cpp)
+elseif(APPLE)
+  list(APPEND STREAMROSTER_CORE_SOURCES src/http_fetch_apple.mm)
+  set_source_files_properties(src/http_fetch_apple.mm PROPERTIES
+    COMPILE_OPTIONS "-fobjc-arc"
+  )
+else()
+  list(APPEND STREAMROSTER_CORE_SOURCES src/http_fetch_qt.cpp)
+endif()
+
+add_library(streamroster-core STATIC ${STREAMROSTER_CORE_SOURCES})
 set_target_properties(streamroster-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(streamroster-core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_definitions(streamroster-core PUBLIC
   STREAMROSTER_VERSION="${PROJECT_VERSION}"
   STREAMROSTER_CATALOG_URL="${STREAMROSTER_CATALOG_URL}"
 )
-target_link_libraries(streamroster-core PUBLIC Qt6::Core Qt6::Network)
+target_link_libraries(streamroster-core PUBLIC Qt6::Core)
+if(WIN32)
+  target_link_libraries(streamroster-core PRIVATE winhttp)
+elseif(APPLE)
+  target_link_libraries(streamroster-core PRIVATE "-framework Foundation")
+else()
+  target_link_libraries(streamroster-core PUBLIC Qt6::Network)
+endif()
 
 add_library(${PROJECT_NAME} MODULE
   src/plugin_main.cpp
@@ -52,7 +84,11 @@ if(MSVC)
   target_compile_options(streamroster-core PRIVATE /W4 /permissive-)
   target_compile_options(${PROJECT_NAME} PRIVATE /W4 /permissive-)
 else()
-  target_compile_options(streamroster-core PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_options(streamroster-core PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic>
+    $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:Clang,AppleClang>>:-Wno-quoted-include-in-framework-header>
+    $<$<COMPILE_LANGUAGE:OBJCXX>:-Wall;-Wextra;-Wno-quoted-include-in-framework-header>
+  )
   target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic
     $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header>
   )

@@ -1,8 +1,5 @@
 #include "catalog_updater.hpp"
 
-#include <QNetworkRequest>
-#include <QUrl>
-
 namespace streamroster {
 
 namespace {
@@ -25,19 +22,15 @@ CatalogUpdater::~CatalogUpdater()
 
 void CatalogUpdater::cancel()
 {
-	if (m_reply) {
-		m_reply->disconnect(this);
-		m_reply->abort();
-		m_reply->deleteLater();
-		m_reply.clear();
+	if (m_activeRequest) {
+		m_activeRequest->cancel();
+		m_activeRequest.reset();
 	}
-	m_buffer.clear();
-	m_oversized = false;
 }
 
 void CatalogUpdater::checkForUpdates(const Catalog &currentCatalog, bool interactive)
 {
-	if (m_reply) {
+	if (m_activeRequest) {
 		return;
 	}
 
@@ -52,92 +45,40 @@ void CatalogUpdater::checkForUpdates(const Catalog &currentCatalog, bool interac
 
 	m_currentCatalog = currentCatalog;
 	m_interactive = interactive;
-	m_buffer.clear();
-	m_oversized = false;
 
-	QNetworkRequest req{QUrl(m_catalogUrl)};
-	req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-	req.setTransferTimeout(kRequestTimeoutMs);
-	req.setHeader(QNetworkRequest::UserAgentHeader, QString("StreamRoster/%1").arg(STREAMROSTER_VERSION));
-	req.setRawHeader("Accept", "application/json");
+	HttpRequestOptions opts;
+	opts.url = m_catalogUrl;
+	opts.userAgent = QString("StreamRoster/%1").arg(STREAMROSTER_VERSION);
+	opts.timeoutMs = kRequestTimeoutMs;
+	opts.maxBytes = kMaxCatalogBytes;
 
-	m_reply = m_nam.get(req);
-	connect(m_reply, &QIODevice::readyRead, this, &CatalogUpdater::onReadyRead);
-	connect(m_reply, &QNetworkReply::downloadProgress, this, &CatalogUpdater::onDownloadProgress);
-	connect(m_reply, &QNetworkReply::finished, this, &CatalogUpdater::onReplyFinished);
+	m_activeRequest = startHttpsGet(this, opts, [this](HttpResponse resp) {
+		handleResponse(std::move(resp));
+	});
 }
 
-void CatalogUpdater::onReadyRead()
+void CatalogUpdater::handleResponse(HttpResponse response)
 {
-	if (!m_reply || m_oversized) {
-		return;
-	}
-	const QByteArray chunk = m_reply->readAll();
-	if (m_buffer.size() + chunk.size() > kMaxCatalogBytes) {
-		m_oversized = true;
-		m_buffer.clear();
-		m_reply->abort();
-		return;
-	}
-	m_buffer.append(chunk);
-}
-
-void CatalogUpdater::onDownloadProgress(qint64 bytesReceived, qint64 bytesTotal)
-{
-	if (!m_reply || m_oversized) {
-		return;
-	}
-	if (bytesReceived > kMaxCatalogBytes || bytesTotal > kMaxCatalogBytes) {
-		m_oversized = true;
-		m_buffer.clear();
-		m_reply->abort();
-	}
-}
-
-void CatalogUpdater::onReplyFinished()
-{
-	if (!m_reply) {
-		return;
-	}
-
-	QNetworkReply *reply = m_reply;
-	m_reply.clear();
-
-	if (!m_oversized) {
-		const QByteArray tail = reply->readAll();
-		if (m_buffer.size() + tail.size() > kMaxCatalogBytes) {
-			m_oversized = true;
-			m_buffer.clear();
-		} else {
-			m_buffer.append(tail);
-		}
-	}
+	m_activeRequest.reset();
 
 	CatalogUpdateResult result;
 	result.interactive = m_interactive;
 
-	const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-	const QNetworkReply::NetworkError netErr = reply->error();
-	const QString netErrStr = reply->errorString();
-	const QByteArray payload = std::move(m_buffer);
-	m_buffer.clear();
-	reply->deleteLater();
-
-	if (m_oversized) {
+	if (response.oversized) {
 		result.status = UpdateStatus::Error;
 		result.message = "Remote catalog exceeded the 2 MiB safety limit and was rejected.";
 		emit updateFinished(result);
 		return;
 	}
 
-	if (netErr != QNetworkReply::NoError || httpStatus != 200) {
+	if (!response.error.isEmpty() || response.httpStatus != 200) {
 		result.status = UpdateStatus::Error;
-		if (httpStatus == 404) {
+		if (response.httpStatus == 404) {
 			result.message = "Remote catalog not found yet (HTTP 404).";
-		} else if (httpStatus > 0) {
-			result.message = QString("Catalog update failed (HTTP %1).").arg(httpStatus);
+		} else if (response.httpStatus > 0) {
+			result.message = QString("Catalog update failed (HTTP %1).").arg(response.httpStatus);
 		} else {
-			result.message = QString("Could not reach GitHub catalog: %1").arg(netErrStr);
+			result.message = QString("Could not reach GitHub catalog: %1").arg(response.error);
 		}
 		emit updateFinished(result);
 		return;
@@ -145,7 +86,7 @@ void CatalogUpdater::onReplyFinished()
 
 	Catalog remote;
 	QString parseErr;
-	if (!loadCatalogBytes(payload, &remote, &parseErr)) {
+	if (!loadCatalogBytes(response.body, &remote, &parseErr)) {
 		result.status = UpdateStatus::Error;
 		result.message = QString("Remote catalog failed validation: %1").arg(parseErr);
 		emit updateFinished(result);
@@ -174,7 +115,7 @@ void CatalogUpdater::onReplyFinished()
 	}
 
 	QString saveErr;
-	if (!saveCatalogCacheAtomic(m_cacheFilePath, payload, &saveErr)) {
+	if (!saveCatalogCacheAtomic(m_cacheFilePath, response.body, &saveErr)) {
 		result.status = UpdateStatus::Error;
 		result.message = QString("Validated remote catalog, but could not cache it locally: %1").arg(saveErr);
 		emit updateFinished(result);
