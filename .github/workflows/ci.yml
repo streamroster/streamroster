@@ -181,16 +181,21 @@ jobs:
           cmake -S . -B build -G Xcode \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
-            -DCMAKE_PREFIX_PATH="/tmp/obs-sdk/install;/tmp/obs-sdk/deps;/tmp/obs-sdk/qt6"
+            -DCMAKE_PREFIX_PATH="/tmp/obs-sdk/install;/tmp/obs-sdk/install/Frameworks;/tmp/obs-sdk/deps;/tmp/obs-sdk/qt6" \
+            -DCMAKE_FRAMEWORK_PATH="/tmp/obs-sdk/install/Frameworks;/tmp/obs-sdk/qt6/lib" \
+            -Dlibobs_DIR="/tmp/obs-sdk/install/Frameworks/libobs.framework/Resources/cmake" \
+            -Dobs-frontend-api_DIR="/tmp/obs-sdk/install/lib/cmake/obs-frontend-api"
           cmake --build build --config Release --parallel
 
       - name: Run unit tests
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: DYLD_FRAMEWORK_PATH="/tmp/obs-sdk/qt6/lib" ctest --test-dir build -C Release --output-on-failure
 
       - name: Package portable macOS bundle
         run: |
           set -euo pipefail
           cmake --install build --config Release --prefix stage
+          otool -L stage/streamroster.plugin/Contents/MacOS/streamroster
+          codesign --force --deep --sign - stage/streamroster.plugin
           ditto -c -k --sequesterRsrc --keepParent stage/streamroster.plugin streamroster-macos-universal.zip
 
       - name: Upload artifact
