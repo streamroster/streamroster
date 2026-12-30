@@ -1,0 +1,81 @@
+name: Official Service Submission / Update
+description: Submit a new official streaming service or update an existing listing in StreamRoster.
+title: "[Service] "
+labels: ["service-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        StreamRoster is an **official-only** catalog. Every submission must be opened by an official
+        operator who controls the service's root domain.
+
+        **How verification works:**
+        1. Paste your service entry JSON below and submit this issue.
+        2. Our bot runs schema, formatting, domain-binding, and upstream anti-shadowing checks immediately.
+        3. Once checks pass, the bot replies with a one-time challenge token for your root domain
+           (`https://<domain>/.well-known/streamroster.json` or `_streamroster.<domain>` DNS TXT).
+        4. After publishing the token, comment `/verify`. The bot verifies ownership and opens a Pull Request
+           held for **manual maintainer review** (nothing auto-merges into `main`).
+
+  - type: dropdown
+    id: submission_type
+    attributes:
+      label: Submission Type
+      options:
+        - New official service
+        - Update existing service
+    validations:
+      required: true
+
+  - type: textarea
+    id: service_json
+    attributes:
+      label: Service Entry JSON
+      description: Paste a single JSON object matching the `entries[]` format in `data/catalog.json`. Do not include `"common"`.
+      render: json
+      placeholder: |
+        {
+          "id": "example-stream",
+          "category": "Live Streaming Platform",
+          "maintainer": "Example Streaming Inc.",
+          "description": "Short one-line description of your service.",
+          "website": "https://example.com",
+          "verified_docs": "https://example.com/docs/rtmp",
+          "service": {
+            "name": "Example Stream",
+            "more_info_link": "https://example.com/docs/rtmp",
+            "stream_key_link": "https://example.com/dashboard",
+            "servers": [
+              {
+                "name": "Automatic (Recommended)",
+                "url": "rtmps://ingest.example.com/live"
+              }
+            ],
+            "recommended": {
+              "keyint": 2
+            },
+            "supported video codecs": [
+              "h264"
+            ]
+          }
+        }
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes (Optional)
+      description: Share your role with the platform, confirm a live publish test, and explain any third-party cloud ingest domain (such as AWS IVS live-video.net).
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: attestation
+    attributes:
+      label: Official Operator Attestation
+      options:
+        - label: I am an official representative of this service and can publish verification on its root domain.
+          required: true
+        - label: I tested a live broadcast against the listed ingest URL(s) and verified the listed codecs and settings.
+          required: true

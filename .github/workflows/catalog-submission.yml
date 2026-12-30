@@ -1,0 +1,150 @@
+name: Official Catalog Submission
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: catalog-submission-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  verify-submission:
+    name: Validate and Verify Service Submission
+    runs-on: ubuntu-24.04
+    if: >-
+      !github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, 'service-submission') &&
+      (
+        github.event_name == 'issues' ||
+        (
+          github.event_name == 'issue_comment' &&
+          github.event.comment.user.type != 'Bot'
+        )
+      )
+    steps:
+      - name: Checkout trusted main branch
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Run format check and domain ownership verifier
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 scripts/verify_submission.py handle-event \
+            --event-name "$EVENT_NAME" \
+            --event-path "$GITHUB_EVENT_PATH" \
+            --catalog data/catalog.json \
+            --owners registry/owners.json \
+            --output-meta /tmp/pr_metadata.json
+
+      - name: Open or update manual-review Pull Request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ ! -f /tmp/pr_metadata.json ]; then
+            echo "No PR to open in this run."
+            exit 0
+          fi
+
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          with open("/tmp/pr_metadata.json", "r", encoding="utf-8") as fh:
+              meta = json.load(fh)
+
+          if not meta.get("ready_for_pr"):
+              sys.exit(0)
+
+          issue_number = int(meta["issue_number"])
+          branch = str(meta["branch_name"])
+          if not re.fullmatch(r"catalog-submission/issue-[0-9]+", branch):
+              raise ValueError(f"Unexpected branch name: {branch}")
+
+          pr_title = str(meta["pr_title"])
+          pr_body = str(meta["pr_body"])
+          commit_msg = str(meta["commit_message"])
+
+          with open("/tmp/commit_msg.txt", "w", encoding="utf-8") as fh:
+              fh.write(commit_msg + "\n")
+          with open("/tmp/pr_body.md", "w", encoding="utf-8") as fh:
+              fh.write(pr_body + "\n")
+
+          subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+          subprocess.run(
+              ["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"],
+              check=True,
+          )
+          subprocess.run(["git", "checkout", "-B", branch], check=True)
+          subprocess.run(["git", "add", "data/catalog.json", "registry/owners.json"], check=True)
+          subprocess.run(["git", "commit", "-F", "/tmp/commit_msg.txt"], check=True)
+          subprocess.run(["git", "push", "--force", "origin", branch], check=True)
+
+          existing = subprocess.run(
+              ["gh", "pr", "list", "--head", branch, "--state", "open", "--json", "number,url"],
+              check=True,
+              capture_output=True,
+              text=True,
+          )
+          prs = json.loads(existing.stdout or "[]")
+          if prs:
+              pr_num = str(prs[0]["number"])
+              pr_url = str(prs[0]["url"])
+              subprocess.run(
+                  ["gh", "pr", "edit", pr_num, "--title", pr_title, "--body-file", "/tmp/pr_body.md"],
+                  check=True,
+              )
+              action_note = f"Updated manual-review Pull Request: {pr_url}"
+          else:
+              created = subprocess.run(
+                  [
+                      "gh",
+                      "pr",
+                      "create",
+                      "--base",
+                      "main",
+                      "--head",
+                      branch,
+                      "--title",
+                      pr_title,
+                      "--body-file",
+                      "/tmp/pr_body.md",
+                  ],
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              )
+              pr_url = created.stdout.strip().splitlines()[-1]
+              action_note = f"Opened manual-review Pull Request: {pr_url}"
+
+          comment_text = (
+              f"### Domain ownership verified\n\n"
+              f"- **Verified domain:** `{meta['verified_domain']}` (`{meta['verification_method']}`)\n"
+              f"- **Status:** {action_note}\n\n"
+              f"This PR is held for **manual maintainer review** before merging into `main`."
+          )
+          with open("/tmp/issue_comment.md", "w", encoding="utf-8") as fh:
+              fh.write(comment_text + "\n")
+
+          subprocess.run(
+              ["gh", "issue", "comment", str(issue_number), "--body-file", "/tmp/issue_comment.md"],
+              check=True,
+          )
+          PY
