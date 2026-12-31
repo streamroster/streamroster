@@ -1,12 +1,12 @@
 {
   "catalog_version": 1,
-  "revision": 1,
+  "revision": 2,
   "entries": [
     {
       "id": "psistream",
       "category": "Multistream Relay",
       "maintainer": "PSiStream LLC",
-      "description": "Multi-destination RTMP/RTMPS relay with Enhanced Broadcasting and 15 global ingests.",
+      "description": "Multi-destination RTMP/RTMPS relay with Enhanced Broadcasting and 15 global ingest regions.",
       "website": "https://psistream.com",
       "verified_docs": "https://psistream.com/docs",
       "service": {

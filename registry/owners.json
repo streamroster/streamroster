@@ -3,10 +3,12 @@
   "owners": {
     "psistream": {
       "verified_domain": "psistream.com",
-      "verification_method": "founding_maintainer",
+      "verification_method": "dns-txt",
       "verified_secondary_domains": [],
       "unverified_third_party_ingest_domains": [],
-      "verified_at_utc": "2026-12-27T00:00:00Z"
+      "issue_number": 1,
+      "submitted_by": "PSiStreamDev",
+      "verified_at_utc": "2026-12-31T00:19:38Z"
     }
   }
 }
