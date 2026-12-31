@@ -2,7 +2,7 @@ name: Official Catalog Submission
 
 on:
   issues:
-    types: [opened, edited]
+    types: [opened, edited, labeled]
   issue_comment:
     types: [created]
 
@@ -23,7 +23,13 @@ jobs:
       !github.event.issue.pull_request &&
       contains(github.event.issue.labels.*.name, 'service-submission') &&
       (
-        github.event_name == 'issues' ||
+        (
+          github.event_name == 'issues' &&
+          (
+            github.event.action != 'labeled' ||
+            github.event.label.name == 'service-submission'
+          )
+        ) ||
         (
           github.event_name == 'issue_comment' &&
           github.event.comment.user.type != 'Bot'
@@ -97,27 +103,60 @@ jobs:
           subprocess.run(["git", "commit", "-F", "/tmp/commit_msg.txt"], check=True)
           subprocess.run(["git", "push", "--force", "origin", branch], check=True)
 
-          existing = subprocess.run(
-              ["gh", "pr", "list", "--head", branch, "--state", "open", "--json", "number,url"],
-              check=True,
-              capture_output=True,
-              text=True,
+          repo = os.environ["GITHUB_REPOSITORY"]
+
+          def run_gh(cmd: list[str]) -> str:
+              proc = subprocess.run(cmd, capture_output=True, text=True)
+              if proc.returncode != 0:
+                  if proc.stdout:
+                      print("gh stdout:", proc.stdout, file=sys.stderr)
+                  if proc.stderr:
+                      print("gh stderr:", proc.stderr, file=sys.stderr)
+                  raise subprocess.CalledProcessError(proc.returncode, cmd)
+              return proc.stdout
+
+          existing_out = run_gh(
+              [
+                  "gh",
+                  "pr",
+                  "list",
+                  "--repo",
+                  repo,
+                  "--head",
+                  branch,
+                  "--state",
+                  "open",
+                  "--json",
+                  "number,url",
+              ]
           )
-          prs = json.loads(existing.stdout or "[]")
+          prs = json.loads(existing_out or "[]")
           if prs:
               pr_num = str(prs[0]["number"])
               pr_url = str(prs[0]["url"])
-              subprocess.run(
-                  ["gh", "pr", "edit", pr_num, "--title", pr_title, "--body-file", "/tmp/pr_body.md"],
-                  check=True,
+              run_gh(
+                  [
+                      "gh",
+                      "pr",
+                      "edit",
+                      pr_num,
+                      "--repo",
+                      repo,
+                      "--title",
+                      pr_title,
+                      "--body-file",
+                      "/tmp/pr_body.md",
+                  ]
               )
               action_note = f"Updated manual-review Pull Request: {pr_url}"
           else:
-              created = subprocess.run(
+              created_out = run_gh(
                   [
                       "gh",
                       "pr",
                       "create",
+                      "--repo",
+                      repo,
                       "--base",
                       "main",
                       "--head",
@@ -126,12 +165,9 @@ jobs:
                       pr_title,
                       "--body-file",
                       "/tmp/pr_body.md",
-                  ],
-                  check=True,
-                  capture_output=True,
-                  text=True,
+                  ]
               )
-              pr_url = created.stdout.strip().splitlines()[-1]
+              pr_url = created_out.strip().splitlines()[-1]
               action_note = f"Opened manual-review Pull Request: {pr_url}"
 
           comment_text = (
@@ -143,8 +179,16 @@ jobs:
           with open("/tmp/issue_comment.md", "w", encoding="utf-8") as fh:
               fh.write(comment_text + "\n")
 
-          subprocess.run(
-              ["gh", "issue", "comment", str(issue_number), "--body-file", "/tmp/issue_comment.md"],
-              check=True,
+          run_gh(
+              [
+                  "gh",
+                  "issue",
+                  "comment",
+                  str(issue_number),
+                  "--repo",
+                  repo,
+                  "--body-file",
+                  "/tmp/issue_comment.md",
+              ]
           )
           PY
