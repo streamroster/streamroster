@@ -1,1 +1,5 @@
 blank_issues_enabled: true
+contact_links:
+  - name: How Official Service Verification Works
+    url: https://github.com/streamroster/streamroster/blob/main/docs/SUBMITTING.md
+    about: Step-by-step guide, JSON schema reference, .well-known / DNS TXT examples, and troubleshooting.

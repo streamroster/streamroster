@@ -1,5 +1,7 @@
 # StreamRoster
 
+[Security & Design](#security--design-principles) | [Installation](#installation-obs-studio-33) | [Submit a Service](docs/SUBMITTING.md) | [Catalog](data/catalog.json)
+
 An open-source, strictly opt-in registry of **officially maintained** streaming service presets
 (`rtmp-services`) for live broadcasting software (tested on OBS Studio 33).
 
@@ -38,8 +40,18 @@ upstream service updates.
 
 ## Included services (opt-in)
 
-See [`data/catalog.json`](data/catalog.json) for the full, human-readable list. Want to add your
-platform or relay? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+See [`data/catalog.json`](data/catalog.json) for the full, human-readable list.
+
+## For platform operators (submitting or updating a service)
+
+StreamRoster uses an automated domain-ownership check (`.well-known/streamroster.json` or DNS TXT)
+paired with mandatory manual maintainer review:
+
+- Read the full walkthrough, schema reference, and verification rules in
+  [**`docs/SUBMITTING.md`**](docs/SUBMITTING.md).
+- Start a submission via the
+  [**Official Service Submission / Update**](https://github.com/streamroster/streamroster/issues/new?template=submit-service.yml)
+  form.
 
 ## Installation (OBS Studio 33+)
 

@@ -1,5 +1,9 @@
 # Submitting an Official Streaming Service to StreamRoster
 
+> **Full guide:** See [**`docs/SUBMITTING.md`**](docs/SUBMITTING.md) for the complete field
+> reference, `.well-known` and DNS TXT examples, third-party cloud ingest rules, and
+> troubleshooting.
+
 StreamRoster is an **official-only**, opt-in registry of streaming service definitions (`data/catalog.json`).
 We do **not** accept unofficial, third-party, or community-scraped platform entries. Every service
 listed in StreamRoster must be submitted and maintained directly by an official representative of that
